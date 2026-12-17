@@ -33,7 +33,7 @@ import {
   Zap,
 } from 'lucide-react'
 
-const STORAGE_KEY = 'claimchain-state-v1'
+const STORAGE_KEY = 'claimchain-state-v2'
 const MEMBERS = [
   'Sourav Nayak · FT272034',
   'Abhinav Birajdar · FT271057',
@@ -44,6 +44,7 @@ const MEMBERS = [
 const STATUS_META = {
   APPROVED: { label: 'Approved', className: 'status-approved', icon: CheckCircle2 },
   PENDING: { label: 'Pending review', className: 'status-pending', icon: Clock3 },
+  INVESTIGATION: { label: 'Under investigation', className: 'status-investigation', icon: Search },
   REJECTED: { label: 'Rejected', className: 'status-rejected', icon: XCircle },
 }
 
@@ -73,6 +74,12 @@ const formatDate = (timestamp, includeTime = false) => {
     year: 'numeric',
     ...(includeTime ? { hour: '2-digit', minute: '2-digit' } : {}),
   }).format(date)
+}
+
+const addDays = (timestamp, days) => {
+  const date = new Date(timestamp)
+  date.setDate(date.getDate() + days)
+  return date.toISOString()
 }
 
 const shortHash = (hash = '') => `${hash.slice(0, 10)}…${hash.slice(-8)}`
@@ -129,6 +136,15 @@ const createInitialChain = async () => {
     description: 'Own-damage claim following a collision at a city junction.',
   }
   const blockThree = await createBlock(3, claimTwo, blockTwo.hash, '2026-12-14T10:05:00.000Z')
+  const blockFour = await createBlock(4, {
+    type: 'STATUS_UPDATED',
+    claimId: 'CLM-1002',
+    previousStatus: 'PENDING',
+    status: 'INVESTIGATION',
+    reviewer: 'Claims Desk',
+    tatDays: 90,
+    note: 'Case moved to investigation for additional review. The investigation TAT is 90 days.',
+  }, blockThree.hash, '2026-12-15T10:05:00.000Z')
 
   const claimThree = {
     type: 'CLAIM_SUBMITTED',
@@ -139,12 +155,12 @@ const createInitialChain = async () => {
     claimAmount: 18000,
     description: 'Delayed baggage reimbursement for an international trip.',
   }
-  const blockFour = await createBlock(4, claimThree, blockThree.hash, '2026-12-15T16:27:00.000Z')
+  const blockFive = await createBlock(5, claimThree, blockFour.hash, '2026-12-16T16:27:00.000Z')
 
   return {
-    blocks: [genesis, blockOne, blockTwo, blockThree, blockFour],
+    blocks: [genesis, blockOne, blockTwo, blockThree, blockFour, blockFive],
     lastVerifiedAt: null,
-    demoBaseline: [genesis, blockOne, blockTwo, blockThree, blockFour],
+    demoBaseline: [genesis, blockOne, blockTwo, blockThree, blockFour, blockFive],
   }
 }
 
@@ -205,11 +221,25 @@ function App() {
           submittedAt: block.timestamp,
           submittedBlock: block.index,
           hash: block.hash,
+          tatDays: 30,
+          tatStartedAt: block.timestamp,
+          tatDueAt: addDays(block.timestamp, 30),
         })
       }
       if (block.data.type === 'STATUS_UPDATED' && byId.has(block.data.claimId)) {
         const claim = byId.get(block.data.claimId)
-        byId.set(block.data.claimId, { ...claim, status: block.data.status, lastUpdated: block.timestamp, lastUpdatedBlock: block.index })
+        const movedToInvestigation = block.data.status === 'INVESTIGATION'
+        const tatStartedAt = movedToInvestigation ? block.timestamp : claim.tatStartedAt
+        const tatDays = movedToInvestigation ? 90 : claim.tatDays
+        byId.set(block.data.claimId, {
+          ...claim,
+          status: block.data.status,
+          lastUpdated: block.timestamp,
+          lastUpdatedBlock: block.index,
+          tatDays,
+          tatStartedAt,
+          tatDueAt: movedToInvestigation ? addDays(tatStartedAt, tatDays) : claim.tatDueAt,
+        })
       }
     })
     return Array.from(byId.values()).sort((a, b) => new Date(b.submittedAt) - new Date(a.submittedAt))
@@ -218,11 +248,13 @@ function App() {
   const summary = useMemo(() => {
     const approved = claims.filter((claim) => claim.status === 'APPROVED')
     const pending = claims.filter((claim) => claim.status === 'PENDING')
+    const investigation = claims.filter((claim) => claim.status === 'INVESTIGATION')
     const rejected = claims.filter((claim) => claim.status === 'REJECTED')
     return {
       total: claims.length,
       approved: approved.length,
       pending: pending.length,
+      investigation: investigation.length,
       rejected: rejected.length,
       approvedValue: approved.reduce((total, claim) => total + claim.claimAmount, 0),
       totalValue: claims.reduce((total, claim) => total + claim.claimAmount, 0),
@@ -264,22 +296,29 @@ function App() {
   const handleStatusChange = async (claim, nextStatus) => {
     if (!state || claim.status === nextStatus) return
     const previousHash = state.blocks[state.blocks.length - 1].hash
+    const eventTimestamp = new Date().toISOString()
+    const movedToInvestigation = nextStatus === 'INVESTIGATION'
     const nextBlock = await createBlock(state.blocks.length, {
       type: 'STATUS_UPDATED',
       claimId: claim.claimId,
       previousStatus: claim.status,
       status: nextStatus,
+      tatDays: movedToInvestigation ? 90 : claim.tatDays,
+      tatStartedAt: movedToInvestigation ? eventTimestamp : claim.tatStartedAt,
       reviewer: 'Claims Desk',
-      note: nextStatus === 'APPROVED' ? 'Claim approved after review.' : 'Claim rejected after review.',
-    }, previousHash)
+      note: movedToInvestigation
+        ? 'Case moved to investigation for additional review. The investigation TAT is 90 days.'
+        : nextStatus === 'APPROVED' ? 'Claim approved after review.' : 'Claim rejected after review.',
+    }, previousHash, eventTimestamp)
     await updateChain((current) => ({ ...current, blocks: [...current.blocks, nextBlock] }))
-    setToast({ type: 'success', title: `Claim ${nextStatus.toLowerCase()}`, message: `${claim.claimId} added a new status event to the ledger.` })
+    setToast({ type: 'success', title: movedToInvestigation ? 'Case sent to investigation' : `Claim ${nextStatus.toLowerCase()}`, message: `${claim.claimId} added a new status event to the ledger.` })
   }
 
   const handleCreateClaim = async (formData) => {
     if (!state) return
     const claimId = makeId()
     const previousHash = state.blocks[state.blocks.length - 1].hash
+    const submittedAt = new Date().toISOString()
     const nextBlock = await createBlock(state.blocks.length, {
       type: 'CLAIM_SUBMITTED',
       claimId,
@@ -288,7 +327,8 @@ function App() {
       insuranceType: formData.insuranceType,
       claimAmount: Number(formData.claimAmount),
       description: formData.description,
-    }, previousHash)
+      tatDays: 30,
+    }, previousHash, submittedAt)
     await updateChain((current) => ({ ...current, blocks: [...current.blocks, nextBlock] }))
     setShowClaimForm(false)
     setActiveView('claims')
@@ -433,7 +473,8 @@ function OverviewView({ claims, summary, state, verification, isVerifying, onVer
     <section className="metrics-grid">
       <MetricCard icon={FileCheck2} label="Total claims" value={summary.total} context={`${state.blocks.length - 1} ledger events`} accent="blue" trend="+12.5%" />
       <MetricCard icon={BadgeCheck} label="Approved" value={summary.approved} context={formatCompactCurrency(summary.approvedValue)} accent="green" trend="+8.2%" />
-      <MetricCard icon={Clock3} label="Pending review" value={summary.pending} context="Needs action" accent="amber" trend="2 due today" />
+      <MetricCard icon={Clock3} label="Pending review" value={summary.pending} context="30-day TAT" accent="amber" trend="Needs action" />
+      <MetricCard icon={Search} label="Investigating" value={summary.investigation} context="90-day TAT" accent="violet" trend="Case review" />
       <MetricCard icon={XCircle} label="Rejected" value={summary.rejected} context="Closed cases" accent="red" trend="-3.1%" />
     </section>
     <div className="overview-grid">
@@ -453,11 +494,12 @@ function ClaimRow({ claim, onSelect, onStatusChange }) {
   const meta = STATUS_META[claim.status]
   const TypeIcon = TYPE_META[claim.insuranceType] || TYPE_META.Health
   const StatusIcon = meta.icon
-  return <div className="table-row"><button className="claim-cell" onClick={() => onSelect(claim.claimId)}><span className={`claim-avatar ${TypeIcon.color}`}>{TypeIcon.short}</span><span><strong>{claim.claimId}</strong><small>{claim.customerName}</small></span></button><span className="type-cell">{claim.insuranceType}</span><span className="amount-cell">{formatCurrency(claim.claimAmount)}</span><span className={`status-pill ${meta.className}`}><StatusIcon size={13} />{meta.label}</span><div className="row-actions">{claim.status === 'PENDING' && <button className="more-button approve" aria-label={`Approve ${claim.claimId}`} onClick={() => onStatusChange(claim, 'APPROVED')}><Check size={15} /></button>}<button className="more-button" aria-label={`Open ${claim.claimId}`} onClick={() => onSelect(claim.claimId)}><MoreHorizontal size={17} /></button></div></div>
+  const canDecide = claim.status === 'PENDING' || claim.status === 'INVESTIGATION'
+  return <div className="table-row"><button className="claim-cell" onClick={() => onSelect(claim.claimId)}><span className={`claim-avatar ${TypeIcon.color}`}>{TypeIcon.short}</span><span><strong>{claim.claimId}</strong><small>{claim.customerName}</small></span></button><span className="type-cell">{claim.insuranceType}</span><span className="amount-cell">{formatCurrency(claim.claimAmount)}</span><span className="status-stack"><span className={`status-pill ${meta.className}`}><StatusIcon size={13} />{meta.label}</span><small className="tat-inline">{claim.tatDays}-day TAT</small></span><div className="row-actions">{claim.status === 'PENDING' && <button className="more-button investigate" aria-label={`Send ${claim.claimId} to investigation`} title="Send to investigation" onClick={() => onStatusChange(claim, 'INVESTIGATION')}><Search size={15} /></button>}{canDecide && <button className="more-button approve" aria-label={`Approve ${claim.claimId}`} title="Approve claim" onClick={() => onStatusChange(claim, 'APPROVED')}><Check size={15} /></button>}<button className="more-button" aria-label={`Open ${claim.claimId}`} onClick={() => onSelect(claim.claimId)}><MoreHorizontal size={17} /></button></div></div>
 }
 
 function ClaimsView({ claims, allClaims, search, setSearch, typeFilter, setTypeFilter, statusFilter, setStatusFilter, onNewClaim, onSelectClaim, onStatusChange }) {
-  return <><PageHeader eyebrow="Claims workspace" title="All claims" description={`${allClaims.length} claims tracked across ${allClaims.reduce((types, claim) => types.add(claim.insuranceType), new Set()).size} insurance lines.`} action={<button className="primary-button" onClick={onNewClaim}><Plus size={17} />New claim</button>} /><section className="panel all-claims-panel"><div className="claims-toolbar"><div className="search-box"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search claims, customers or policies" /></div><div className="filter-group"><select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} aria-label="Filter by insurance type"><option>All types</option>{Object.keys(TYPE_META).map((type) => <option key={type}>{type}</option>)}</select><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} aria-label="Filter by status"><option>All status</option><option value="APPROVED">Approved</option><option value="PENDING">Pending</option><option value="REJECTED">Rejected</option></select></div></div><div className="claims-table desktop-table"><div className="table-head"><span>Claim</span><span>Type</span><span>Amount</span><span>Status</span><span /></div>{claims.map((claim) => <ClaimRow key={claim.claimId} claim={claim} onSelect={onSelectClaim} onStatusChange={onStatusChange} />)}</div>{claims.length === 0 && <EmptyState title="No matching claims" description="Try a different search term or filter." />}</section></>
+  return <><PageHeader eyebrow="Claims workspace" title="All claims" description={`${allClaims.length} claims tracked across ${allClaims.reduce((types, claim) => types.add(claim.insuranceType), new Set()).size} insurance lines.`} action={<button className="primary-button" onClick={onNewClaim}><Plus size={17} />New claim</button>} /><section className="panel all-claims-panel"><div className="claims-toolbar"><div className="search-box"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search claims, customers or policies" /></div><div className="filter-group"><select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} aria-label="Filter by insurance type"><option>All types</option>{Object.keys(TYPE_META).map((type) => <option key={type}>{type}</option>)}</select><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} aria-label="Filter by status"><option>All status</option><option value="APPROVED">Approved</option><option value="PENDING">Pending</option><option value="INVESTIGATION">Investigation</option><option value="REJECTED">Rejected</option></select></div></div><div className="claims-table desktop-table"><div className="table-head"><span>Claim</span><span>Type</span><span>Amount</span><span>Status</span><span /></div>{claims.map((claim) => <ClaimRow key={claim.claimId} claim={claim} onSelect={onSelectClaim} onStatusChange={onStatusChange} />)}</div>{claims.length === 0 && <EmptyState title="No matching claims" description="Try a different search term or filter." />}</section></>
 }
 
 function LedgerView({ blocks, verification, isVerifying, onVerify, onTamper, onReset }) {
@@ -471,7 +513,7 @@ function LedgerBlock({ block, index, invalid }) {
 }
 
 function GuideView({ onNewClaim }) {
-  return <><PageHeader eyebrow="A simple trust model" title="How ClaimChain works" description="A presentation-friendly walkthrough of the problem, the chain and the tamper test." action={<button className="primary-button" onClick={onNewClaim}><Plus size={17} />Try it live</button>} /><div className="guide-grid"><section className="panel guide-hero"><div className="guide-hero-icon"><ShieldCheck size={26} /></div><div><div className="eyebrow">The idea</div><h2>Make every claim change visible.</h2><p>Insurance records often move through many hands. ClaimChain models a shared, append-only trail where each event carries a fingerprint of itself and the block before it.</p></div></section><section className="panel context-panel"><div className="panel-heading"><div><h2>Project context</h2><p>Great Lakes Institute of Management · Chennai</p></div><span className="educational-chip"><Sparkles size={13} />Fintech project</span></div><div className="context-body"><div className="problem-copy"><span>Problem statement</span><p>Insurance claim records can be manipulated, which creates fraud risk, disputes and verification delays. ClaimChain makes every change visible.</p></div><div className="member-list"><span>Group members</span><div className="member-chips">{MEMBERS.map((member) => <span className="member-chip" key={member}><UserRound size={13} />{member}</span>)}</div><small>Replace placeholders when the team names are confirmed.</small></div></div></section><section className="panel process-panel"><div className="panel-heading"><div><h2>From submission to trust</h2><p>Three steps power the demonstration.</p></div></div><div className="process-steps"><ProcessStep number="01" icon={FilePlus2} title="Capture the event" text="A claim submission stores the customer, policy and amount as a structured transaction." /><ProcessStep number="02" icon={Link2} title="Link it to the chain" text="The event is sealed with SHA-256 and points to the previous block's hash." /><ProcessStep number="03" icon={Fingerprint} title="Verify the history" text="Recalculating every hash reveals any edit made after a block was sealed." /></div></section><section className="panel presentation-panel"><div className="panel-heading"><div><h2>60-second demo flow</h2><p>Suggested sequence for your Fintech presentation.</p></div></div><div className="demo-flow"><span>Submit ₹50,000 claim</span><ArrowDown size={16} /><span>Approve claim</span><ArrowDown size={16} /><span>Verify chain</span><ArrowDown size={16} /><span className="flow-warning">Edit amount to ₹90,000</span><ArrowDown size={16} /><span>Verify again → alert</span></div></section></div><div className="disclaimer"><Info size={15} /><span><strong>What this prototype does not claim.</strong> It demonstrates tamper-evident data structures in one browser. It does not provide decentralization, consensus, identity management or production insurance processing.</span></div></>
+  return <><PageHeader eyebrow="A simple trust model" title="How ClaimChain works" description="A presentation-friendly walkthrough of the problem, the chain, the TAT rules and the tamper test." action={<button className="primary-button" onClick={onNewClaim}><Plus size={17} />Try it live</button>} /><div className="guide-grid"><section className="panel guide-hero"><div className="guide-hero-icon"><ShieldCheck size={26} /></div><div><div className="eyebrow">The idea</div><h2>Make every claim change visible.</h2><p>Insurance records often move through many hands. ClaimChain models a shared, append-only trail where each event carries a fingerprint of itself and the block before it.</p></div></section><section className="panel context-panel"><div className="panel-heading"><div><h2>Project context</h2><p>Great Lakes Institute of Management · Chennai</p></div><span className="educational-chip"><Sparkles size={13} />Fintech group project</span></div><div className="context-body"><div className="problem-copy"><span>Problem statement</span><p>Insurance claim records can be manipulated, which creates fraud risk, disputes and verification delays. ClaimChain makes every change visible.</p></div><div className="member-list"><span>Group members</span><div className="member-chips">{MEMBERS.map((member) => <span className="member-chip" key={member}><UserRound size={13} />{member}</span>)}</div></div></div></section><section className="panel process-panel"><div className="panel-heading"><div><h2>From submission to trust</h2><p>Three steps power the demonstration.</p></div></div><div className="process-steps"><ProcessStep number="01" icon={FilePlus2} title="Capture the event" text="A claim submission stores the customer, policy and amount as a structured transaction." /><ProcessStep number="02" icon={Clock3} title="Assign the decision TAT" text="Every new claim starts with a 30-day decision TAT. A case sent to investigation receives a fresh 90-day investigation TAT." /><ProcessStep number="03" icon={Fingerprint} title="Verify the history" text="Recalculating every hash reveals any edit made after a block was sealed." /></div></section><section className="panel presentation-panel"><div className="panel-heading"><div><h2>60-second demo flow</h2><p>Suggested sequence for your Fintech presentation.</p></div></div><div className="demo-flow"><span>Submit ₹50,000 claim</span><ArrowDown size={16} /><span>30-day TAT starts</span><ArrowDown size={16} /><span className="flow-warning">Send case to investigation → 90-day TAT</span><ArrowDown size={16} /><span>Approve or reject</span><ArrowDown size={16} /><span>Verify chain</span></div></section></div><div className="disclaimer"><Info size={15} /><span><strong>What this prototype does not claim.</strong> It demonstrates tamper-evident data structures in one browser. It does not provide decentralization, consensus, identity management or production insurance processing.</span></div></>
 }
 
 function ProcessStep({ number, icon: Icon, title, text }) {
@@ -489,7 +531,9 @@ function ClaimForm({ onClose, onSubmit }) {
 function ClaimDrawer({ claim, onClose, onStatusChange }) {
   const meta = STATUS_META[claim.status]
   const StatusIcon = meta.icon
-  return <div className="drawer-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><aside className="claim-drawer" role="dialog" aria-modal="true" aria-labelledby="claim-drawer-title"><div className="drawer-header"><div><span className="drawer-kicker">Claim detail</span><h2 id="claim-drawer-title">{claim.claimId}</h2></div><button className="icon-button" aria-label="Close" onClick={onClose}><X size={19} /></button></div><div className="drawer-status"><span className={`status-pill ${meta.className}`}><StatusIcon size={13} />{meta.label}</span><span>Block #{claim.submittedBlock}</span></div><div className="drawer-customer"><div className="large-avatar">{claim.customerName.split(' ').map((part) => part[0]).join('').slice(0, 2)}</div><div><strong>{claim.customerName}</strong><span>{claim.insuranceType} insurance</span></div></div><div className="drawer-fields"><DetailField label="Policy number" value={claim.policyNumber} /><DetailField label="Claim amount" value={formatCurrency(claim.claimAmount)} /><DetailField label="Submitted" value={formatDate(claim.submittedAt, true)} /><DetailField label="Original fingerprint" value={shortHash(claim.hash)} code /></div><div className="description-box"><span>Description</span><p>{claim.description}</p></div><div className="drawer-footer">{claim.status === 'PENDING' && <><button className="secondary-button reject-button" onClick={() => onStatusChange(claim, 'REJECTED')}><XCircle size={16} />Reject</button><button className="primary-button" onClick={() => onStatusChange(claim, 'APPROVED')}><Check size={16} />Approve claim</button></>}</div></aside></div>
+  const canDecide = claim.status === 'PENDING' || claim.status === 'INVESTIGATION'
+  const isInvestigation = claim.status === 'INVESTIGATION'
+  return <div className="drawer-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><aside className="claim-drawer" role="dialog" aria-modal="true" aria-labelledby="claim-drawer-title"><div className="drawer-header"><div><span className="drawer-kicker">Claim detail</span><h2 id="claim-drawer-title">{claim.claimId}</h2></div><button className="icon-button" aria-label="Close" onClick={onClose}><X size={19} /></button></div><div className="drawer-status"><span className={`status-pill ${meta.className}`}><StatusIcon size={13} />{meta.label}</span><span>Block #{claim.submittedBlock}</span></div><div className={`tat-card ${isInvestigation ? 'tat-card-investigation' : ''}`}><div className="tat-card-icon"><Clock3 size={19} /></div><div className="tat-card-copy"><strong>{isInvestigation ? '90-day investigation TAT' : '30-day decision TAT'}</strong><span>Started {formatDate(claim.tatStartedAt)} · Due {formatDate(claim.tatDueAt)}</span></div><div className="tat-card-value"><strong>{claim.tatDays}</strong><small>days</small></div></div><div className="drawer-customer"><div className="large-avatar">{claim.customerName.split(' ').map((part) => part[0]).join('').slice(0, 2)}</div><div><strong>{claim.customerName}</strong><span>{claim.insuranceType} insurance</span></div></div><div className="drawer-fields"><DetailField label="Policy number" value={claim.policyNumber} /><DetailField label="Claim amount" value={formatCurrency(claim.claimAmount)} /><DetailField label="Submitted" value={formatDate(claim.submittedAt, true)} /><DetailField label="Original fingerprint" value={shortHash(claim.hash)} code /></div><div className="description-box"><span>Description</span><p>{claim.description}</p></div><div className="drawer-footer">{claim.status === 'PENDING' && <button className="secondary-button investigate-button" onClick={() => onStatusChange(claim, 'INVESTIGATION')}><Search size={16} />Send to investigation</button>}{canDecide && <><button className="secondary-button reject-button" onClick={() => onStatusChange(claim, 'REJECTED')}><XCircle size={16} />Reject</button><button className="primary-button" onClick={() => onStatusChange(claim, 'APPROVED')}><Check size={16} />Approve claim</button></>}</div></aside></div>
 }
 
 function DetailField({ label, value, code }) { return <div className="detail-field"><span>{label}</span><strong className={code ? 'detail-code' : ''}>{value}</strong></div> }
