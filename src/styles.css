@@ -132,3 +132,65 @@ h1 { margin-bottom: 8px; color: #12233e; font-family: 'Space Grotesk', sans-seri
 @media (max-width: 1100px) { .page-wrap { padding-inline: 28px; }.topbar { padding-inline: 28px; }.metrics-grid { grid-template-columns: repeat(2, 1fr); }.overview-grid { grid-template-columns: 1fr; }.quick-actions { grid-template-columns: repeat(2, 1fr); }.integrity-visual { justify-content: flex-start; } }
 @media (max-width: 760px) { .sidebar { position: fixed; left: -268px; top: 0; height: 100vh; transition: left .22s ease; box-shadow: 15px 0 35px rgba(0,0,0,.15); }.sidebar.sidebar-open { left: 0; }.sidebar-overlay { position: fixed; inset: 0; z-index: 15; border: 0; background: rgba(7,21,40,.45); }.mobile-menu, .mobile-close { display: inline-grid; }.mobile-close { margin-left: auto; color: #9ab0cc; }.topbar { height: 62px; padding: 0 18px; gap: 12px; }.breadcrumb { font-size: 11px; }.breadcrumb span:first-child, .breadcrumb-chevron { display: none; }.live-pill { display: none; }.page-wrap { padding: 29px 17px 40px; }.page-header { align-items: flex-start; flex-direction: column; gap: 17px; margin-bottom: 23px; }.page-header .primary-button, .page-header .secondary-button { align-self: stretch; }.status-banner { align-items: flex-start; flex-wrap: wrap; }.status-banner-copy { min-width: calc(100% - 51px); }.status-banner .secondary-button { margin-left: 47px; }.metrics-grid { gap: 10px; }.metric-card { min-height: 130px; padding: 14px; }.metric-value { font-size: 24px; }.metric-label { font-size: 11px; }.metric-context { font-size: 9px; }.panel-heading { padding-inline: 15px; }.table-head, .table-row { grid-template-columns: minmax(166px, 1.4fr) minmax(100px, .85fr) 38px; padding-inline: 15px; }.table-head > span:nth-child(2), .table-row > .type-cell, .table-head > span:nth-child(3), .table-row > .amount-cell { display: none; }.table-head > span:nth-child(4) { grid-column: 2; }.table-row > .status-stack { grid-column: 2; }.claims-toolbar { align-items: stretch; flex-direction: column; padding: 14px 15px; }.search-box { min-width: 0; }.filter-group { display: grid; grid-template-columns: 1fr 1fr; }.filter-group select { width: 100%; }.quick-actions { grid-template-columns: 1fr; padding-inline: 15px; }.integrity-visual { padding-inline: 15px; }.integrity-footer { padding-inline: 15px; }.ledger-callout { align-items: flex-start; flex-wrap: wrap; }.callout-actions { width: 100%; padding-left: 48px; }.ledger-item { grid-template-columns: 27px minmax(0, 1fr); gap: 8px; }.block-node { width: 27px; height: 27px; border-width: 3px; }.ledger-block { padding: 14px; }.ledger-block-top { flex-direction: column; }.ledger-data-grid { grid-template-columns: 1fr 1fr; gap: 13px 9px; }.ledger-footer-note { padding-left: 35px; }.guide-grid { grid-template-columns: 1fr; }.guide-hero, .context-panel { grid-column: auto; }.guide-hero { padding: 19px; }.guide-hero h2 { font-size: 18px; }.context-body { grid-template-columns: 1fr; gap: 19px; padding-inline: 15px; }.form-grid { grid-template-columns: 1fr; }.full-width { grid-column: auto; }.modal-card { max-height: calc(100vh - 20px); }.modal-header { padding: 20px 18px 15px; }.modal-card form { padding: 0 18px 19px; }.modal-footer { align-items: flex-start; flex-direction: column; }.modal-footer > div { width: 100%; }.modal-footer > div button { flex: 1; }.claim-drawer { width: 100%; padding: 22px 18px; }.toast { right: 15px; bottom: 15px; } }
 @media (max-width: 390px) { .metrics-grid { grid-template-columns: 1fr 1fr; }.metric-card { min-height: 125px; }.metric-trend { display: none; }.integrity-visual { gap: 13px; }.integrity-ring { width: 105px; height: 105px; }.ring-inner { width: 87px; height: 87px; }.ring-inner strong { font-size: 15px; }.integrity-footer { gap: 20px; } }
+
+/* Claim operations and case review */
+.deadline-panel { margin-bottom: 22px; }
+.deadline-count { color: #a64b25; background: #fff1e5; border-radius: 20px; padding: 5px 10px; font-size: 11px; font-weight: 700; }
+.deadline-list { padding: 0 20px 14px; display: grid; }
+.deadline-list button { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border: 0; border-top: 1px solid #e7edf4; background: transparent; color: #52647b; text-align: left; font: inherit; font-size: 12px; cursor: pointer; }
+.deadline-list button:hover { color: #376df6; }
+.deadline-list button strong { color: #243b58; }
+.deadline-list .deadline-overdue { color: #b94437; font-weight: 700; }
+.deadline-empty { padding: 0 20px 16px; margin: 0; color: #62748c; font-size: 12px; }
+.claim-drawer { width: min(470px, 100%); }
+.case-section { border-top: 1px solid #e7edf4; margin-top: 22px; padding-top: 18px; }
+.case-section h3 { display: flex; align-items: center; justify-content: space-between; margin: 0 0 12px; color: #243b58; font-size: 15px; }
+.case-section h3 small { font-size: 10px; color: #66778d; font-weight: 500; }
+.case-section .tat-card { margin-top: 0; }
+.case-section .tat-card > svg { color: #8464c4; flex-shrink: 0; }
+.case-section .tat-card-copy strong { font-size: 14px; }
+.case-section .tat-card-copy span { font-size: 11px; }
+.case-section .drawer-fields { margin-top: 14px; }
+.case-history { list-style: none; margin: 0; padding: 0 0 0 12px; }
+.case-history li { position: relative; border-left: 2px solid #dce6f4; padding: 0 0 16px 16px; font-size: 12px; color: #40546d; }
+.case-history li::before { content: ''; position: absolute; left: -5px; top: 4px; width: 8px; height: 8px; border-radius: 50%; background: #557ee8; }
+.case-history li strong { color: #243b58; }
+.case-history li p { margin: 6px 0; line-height: 1.5; }
+.event-byline, .case-history details { color: #66778d; font-size: 11px; margin-top: 4px; }
+.case-history summary { cursor: pointer; }
+.case-history code { display: block; overflow-wrap: anywhere; padding-top: 5px; }
+.review-note, .investigation-form label { display: grid; gap: 6px; font-size: 12px; color: #52647b; font-weight: 600; }
+.review-note textarea, .investigation-form textarea, .investigation-form select { width: 100%; border: 1px solid #dce4ef; border-radius: 7px; padding: 9px; background: #fbfcfe; color: #243b58; font: inherit; resize: vertical; }
+.review-note textarea:focus, .investigation-form :is(textarea, select):focus { outline: 2px solid #88a6f5; outline-offset: 1px; }
+.case-section .drawer-footer { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.risk-indicator { display: flex; gap: 10px; align-items: center; border-radius: 8px; padding: 12px; }
+.risk-indicator div { display: grid; gap: 3px; }
+.risk-indicator strong { font-size: 12px; }
+.risk-indicator span { font-size: 11px; }
+.risk-low { color: #187354; background: #eaf8f1; }
+.risk-medium { color: #8c6118; background: #fff5dd; }
+.risk-high { color: #a73737; background: #fff0ef; }
+.risk-reasons { padding-left: 19px; margin: 10px 0; font-size: 12px; line-height: 1.6; color: #52647b; }
+.coverage-warning { font-size: 12px; color: #a73737; line-height: 1.5; }
+.investigation-form { display: grid; gap: 12px; }
+.investigation-form button { justify-self: start; }
+.form-hint { color: #62748c; font-size: 11px; margin: 12px 0 0; }
+.sample-panel { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; padding: 18px 21px; margin-bottom: 20px; }
+.sample-panel h2 { margin: 0 0 4px; color: #1a2b45; font-size: 15px; }
+.sample-panel p { margin: 0; color: #62748c; font-size: 12px; }
+.investigation-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 220px)); gap: 14px; margin-bottom: 20px; }
+.investigation-panel .panel-heading { align-items: center; flex-wrap: wrap; }
+.investigation-panel select { border: 1px solid #dce4ef; border-radius: 7px; padding: 8px; background: #fff; color: #40546d; font: inherit; font-size: 12px; }
+.investigation-queue { padding: 0 20px 16px; }
+.investigation-case { display: flex; align-items: center; gap: 14px; width: 100%; border: 0; border-top: 1px solid #e7edf4; background: transparent; text-align: left; padding: 15px 0; color: #40546d; cursor: pointer; font: inherit; }
+.investigation-case:hover { color: #376df6; }
+.investigation-case > div:first-child { flex: 1; min-width: 0; }
+.investigation-case strong, .investigation-case span { display: block; }
+.investigation-case strong { font-size: 13px; }
+.investigation-case span, .investigation-case p { font-size: 11px; color: #62748c; }
+.investigation-case p { margin: 5px 0 0; overflow-wrap: anywhere; }
+.investigation-case-meta { flex-shrink: 0; text-align: right; }
+@media (max-width: 480px) {
+  .investigation-summary { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .investigation-case { gap: 6px; flex-wrap: wrap; }
+}
